@@ -43,6 +43,8 @@ struct HubApp: Identifiable {
     let symbol: String
     let pastel: Pastel
     let settings: [HubSetting]
+    /// False for apps without a menu bar icon (MacHub leaves `showMenuBarIcon` alone).
+    var hasMenuBarIcon = true
     var id: String { bundleID }
 }
 
@@ -138,6 +140,27 @@ enum Catalog {
                     kind: .number(default: 200, presets: [200, 500, 1000, 2000], unit: "ms", isInteger: false, range: 0...10000, step: 50)
                 ),
             ]
+        ),
+        HubApp(
+            bundleID: "com.bilalgoksui.OpenVault",
+            name: "OpenVault",
+            path: "/Applications/OpenVault.app",
+            blurb: L10n.t("Your passwords, encrypted, only on this Mac", "Şifrelerin, şifreli ve yalnızca bu Mac'te"),
+            symbol: "lock.fill",
+            pastel: .butter,
+            settings: [
+                HubSetting(
+                    key: "autoLockMinutes",
+                    title: L10n.t("Auto-lock after idle", "Boşta kalınca kilitle"),
+                    kind: .number(default: 5, presets: [1, 5, 15, 60], unit: L10n.t("min", "dk"), isInteger: true, range: 1...240, step: 1)
+                ),
+                HubSetting(
+                    key: "clipboardClearSeconds",
+                    title: L10n.t("Clear copied password after", "Kopyalanan şifreyi sil"),
+                    kind: .number(default: 30, presets: [10, 30, 60, 120], unit: L10n.t("sec", "sn"), isInteger: true, range: 5...600, step: 5)
+                ),
+            ],
+            hasMenuBarIcon: false
         ),
     ]
 }

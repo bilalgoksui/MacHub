@@ -33,7 +33,8 @@ struct MacHubApp: App {
 
 struct HubView: View {
     @EnvironmentObject private var store: HubStore
-    @State private var selected: String? = Catalog.apps.first?.id
+    // MACHUB_SELECT picks the open card for snapshots.
+    @State private var selected: String? = ProcessInfo.processInfo.environment["MACHUB_SELECT"] ?? Catalog.apps.first?.id
 
     private let perRow = 4
 

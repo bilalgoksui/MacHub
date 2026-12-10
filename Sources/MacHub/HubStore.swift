@@ -42,7 +42,7 @@ final class HubStore: ObservableObject {
     /// Writes every installed app's `showMenuBarIcon` to match MacHub's choice.
     func applyMenuBarIcons() {
         let show = UserDefaults.standard.bool(forKey: "showAppMenuBarIcons")
-        for app in Catalog.apps where isInstalled(app) {
+        for app in Catalog.apps where app.hasMenuBarIcon && isInstalled(app) {
             if defaults(app).object(forKey: HubProtocol.menuBarIconKey) as? Bool != show {
                 set(app, HubProtocol.menuBarIconKey, show)
             }
