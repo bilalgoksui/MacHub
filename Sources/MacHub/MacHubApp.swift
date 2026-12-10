@@ -25,40 +25,65 @@ struct MacHubApp: App {
 
 struct HubView: View {
     @EnvironmentObject private var store: HubStore
+    @State private var selected: String? = Catalog.apps.first?.id
+
+    private let perRow = 4
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                header
-                ForEach(Catalog.apps) { app in
-                    AppCard(app: app)
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                ForEach(Array(stride(from: 0, to: Catalog.apps.count, by: perRow)), id: \.self) { start in
+                    GridRow {
+                        ForEach(start..<start + perRow, id: \.self) { index in
+                            if index < Catalog.apps.count {
+                                tile(Catalog.apps[index])
+                            } else {
+                                Color.clear.gridCellUnsizedAxes(.vertical)
+                            }
+                        }
+                    }
                 }
-                Text(L10n.t("Free & open source · no ads · no tracking", "Ücretsiz ve açık kaynak · reklam yok · takip yok"))
-                    .font(.footnote)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 4)
             }
-            .padding(20)
+            if let app = Catalog.apps.first(where: { $0.id == selected }) {
+                DetailPanel(app: app)
+                    .id(app.id)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+            }
+            Text(L10n.t("Free & open source · no ads · no tracking", "Ücretsiz ve açık kaynak · reklam yok · takip yok"))
+                .font(.footnote)
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity)
         }
-        .frame(width: 520)
-        .frame(minHeight: 560, idealHeight: 720)
+        .padding(18)
+        .frame(width: 540)
+        .fixedSize(horizontal: false, vertical: true)
         .background(.background)
     }
 
+    private func tile(_ app: HubApp) -> some View {
+        AppTile(app: app, selected: selected == app.id)
+            .onTapGesture {
+                withAnimation(.spring(duration: 0.3)) {
+                    selected = selected == app.id ? nil : app.id
+                }
+            }
+    }
+
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: "square.grid.2x2.fill")
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
+                .frame(width: 36, height: 36)
                 .background(
                     LinearGradient(colors: [.pink, .orange], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                 )
-            VStack(alignment: .leading, spacing: 2) {
-                Text("MacHub").font(.title2.bold())
+            VStack(alignment: .leading, spacing: 1) {
+                Text("MacHub").font(.title3.bold())
                 Text(L10n.t("Your little apps, in one place", "Küçük uygulamaların, tek yerde"))
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -67,11 +92,56 @@ struct HubView: View {
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.secondary)
         }
-        .padding(.bottom, 4)
     }
 }
 
-struct AppCard: View {
+/// A small block in the grid: icon, name, status and an on/off switch.
+struct AppTile: View {
+    @EnvironmentObject private var store: HubStore
+    let app: HubApp
+    let selected: Bool
+
+    var body: some View {
+        let installed = store.isInstalled(app)
+        let running = store.isRunning(app)
+
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+                AppIcon(app: app, icon: store.icon(app), size: 38)
+                Spacer(minLength: 0)
+                if installed {
+                    Toggle("", isOn: Binding(get: { running }, set: { store.setRunning(app, $0) }))
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .labelsHidden()
+                        .help(running ? L10n.t("Quit", "Kapat") : L10n.t("Start", "Başlat"))
+                }
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(app.name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                StatusDot(installed: installed, running: running)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(app.tint.opacity(selected ? 0.2 : 0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(app.tint.opacity(selected ? 0.7 : 0.18), lineWidth: selected ? 1.5 : 1)
+        )
+        .opacity(installed ? 1 : 0.55)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Settings of the selected app, shown under the grid in the same window.
+struct DetailPanel: View {
     @EnvironmentObject private var store: HubStore
     let app: HubApp
 
@@ -79,30 +149,16 @@ struct AppCard: View {
         let installed = store.isInstalled(app)
         let running = store.isRunning(app)
 
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                AppIcon(app: app, icon: store.icon(app))
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(app.name).font(.headline)
-                        StatusPill(installed: installed, running: running)
-                    }
-                    Text(app.blurb)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-                if installed {
-                    Toggle("", isOn: Binding(get: { running }, set: { store.setRunning(app, $0) }))
-                        .toggleStyle(.switch)
-                        .labelsHidden()
-                        .help(running ? L10n.t("Quit", "Kapat") : L10n.t("Start", "Başlat"))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                AppIcon(app: app, icon: store.icon(app), size: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(app.name).font(.headline)
+                    Text(app.blurb).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-
+            Divider()
             if installed {
-                Divider()
                 VStack(spacing: 8) {
                     ForEach(app.settings) { setting in
                         SettingRow(app: app, setting: setting)
@@ -117,24 +173,28 @@ struct AppCard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
+            } else {
+                Label(L10n.t("Not installed in Applications yet.", "Henüz Uygulamalar klasöründe kurulu değil."), systemImage: "shippingbox")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(16)
+        .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(app.tint.opacity(0.07))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(app.tint.opacity(0.18))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(app.tint.opacity(0.25))
         )
-        .opacity(installed ? 1 : 0.6)
     }
 }
 
 struct AppIcon: View {
     let app: HubApp
     let icon: NSImage?
+    let size: CGFloat
 
     var body: some View {
         Group {
@@ -143,17 +203,17 @@ struct AppIcon: View {
                     .resizable()
             } else {
                 Image(systemName: app.symbol)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: size * 0.45, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(app.tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(app.tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
             }
         }
-        .frame(width: 40, height: 40)
+        .frame(width: size, height: size)
     }
 }
 
-struct StatusPill: View {
+struct StatusDot: View {
     let installed: Bool
     let running: Bool
 
@@ -165,11 +225,8 @@ struct StatusPill: View {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(text)
         }
-        .font(.caption.weight(.medium))
+        .font(.caption)
         .foregroundStyle(color)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 2)
-        .background(color.opacity(0.12), in: Capsule())
     }
 }
 
@@ -190,63 +247,90 @@ struct SettingRow: View {
             .toggleStyle(.switch)
             .controlSize(.small)
 
-        case let .number(fallback, options, unit, isInteger, custom):
+        case let .number(fallback, presets, unit, isInteger, range, step):
             NumberRow(
                 title: setting.title,
                 value: store.number(app, setting.key, default: fallback),
-                options: options,
+                presets: presets,
                 unit: unit,
-                custom: custom,
+                isInteger: isInteger,
+                range: range,
+                step: step,
                 set: { store.set(app, setting.key, isInteger ? Int($0) as Any : $0 as Any) }
             )
         }
     }
 }
 
+/// Type a value, nudge it with the stepper, or pick a preset. Always clamped to `range`.
 struct NumberRow: View {
     let title: String
     let value: Double
-    let options: [Double]
+    let presets: [Double]
     let unit: String
-    let custom: ClosedRange<Double>?
+    let isInteger: Bool
+    let range: ClosedRange<Double>
+    let step: Double
     let set: (Double) -> Void
 
-    private static let customTag = -1.0
+    @State private var draft = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
-        let isCustom = !options.contains(value)
-        HStack {
+        HStack(spacing: 6) {
             Text(title)
             Spacer()
-            if let custom, isCustom {
-                Stepper(value: Binding(get: { value }, set: { set($0) }), in: custom, step: 10) {
-                    Text(label(value)).monospacedDigit()
-                }
+            TextField("", text: $draft)
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 62)
+                .focused($focused)
+                .onSubmit(commit)
+                .help("\(Self.text(range.lowerBound))–\(Self.text(range.upperBound))")
+            if !unit.isEmpty {
+                Text(unit).foregroundStyle(.secondary)
             }
-            Picker("", selection: Binding(
-                get: { isCustom ? Self.customTag : value },
-                set: { picked in
-                    if picked == Self.customTag {
-                        // Start the custom value somewhere new so the stepper shows up.
-                        set(min(custom?.upperBound ?? value, value + 10))
-                    } else {
-                        set(picked)
-                    }
+            Stepper("", value: Binding(get: { value }, set: { set(clamp($0)) }), in: range, step: step)
+                .labelsHidden()
+            Menu {
+                ForEach(presets, id: \.self) { preset in
+                    Button(unit.isEmpty ? Self.text(preset) : "\(Self.text(preset)) \(unit)") { set(preset) }
                 }
-            )) {
-                ForEach(options, id: \.self) { Text(label($0)).tag($0) }
-                if custom != nil {
-                    Text(L10n.t("Custom…", "Özel…")).tag(Self.customTag)
-                }
+            } label: {
+                Image(systemName: "chevron.down.circle")
             }
-            .labelsHidden()
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
             .fixedSize()
+            .help(L10n.t("Presets", "Hazır değerler"))
+        }
+        .onAppear { draft = Self.text(value) }
+        .onChange(of: value) { _, new in
+            if !focused { draft = Self.text(new) }
+        }
+        .onChange(of: focused) { _, isFocused in
+            if !isFocused { commit() }
         }
     }
 
-    private func label(_ number: Double) -> String {
-        let text = String(Int(number))
-        return unit.isEmpty ? text : "\(text) \(unit)"
+    private func commit() {
+        let cleaned = draft.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard let typed = Double(cleaned), typed.isFinite else {
+            draft = Self.text(value)
+            return
+        }
+        let clamped = clamp(isInteger ? typed.rounded() : typed)
+        if clamped != value { set(clamped) }
+        draft = Self.text(clamped)
+    }
+
+    private func clamp(_ number: Double) -> Double {
+        min(max(number, range.lowerBound), range.upperBound)
+    }
+
+    private static func text(_ number: Double) -> String {
+        String(Int(number.rounded()))
     }
 }
 
