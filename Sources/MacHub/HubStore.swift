@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 @MainActor
 final class HubStore: ObservableObject {
@@ -7,8 +8,9 @@ final class HubStore: ObservableObject {
 
     private var observers: [NSObjectProtocol] = []
 
-    init() {
+    init(applyIcons: Bool = true) {
         refreshRunning()
+        if applyIcons { applyMenuBarIcons() }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -24,6 +26,40 @@ final class HubStore: ObservableObject {
         let ids = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         running = Set(Catalog.apps.map(\.bundleID).filter(ids.contains))
         tick += 1
+    }
+
+    // MARK: MacHub's own settings
+
+    /// Off by default: MacHub's single menu bar icon stands in for all the apps.
+    var showAppMenuBarIcons: Bool {
+        get { _ = tick; return UserDefaults.standard.bool(forKey: "showAppMenuBarIcons") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "showAppMenuBarIcons")
+            applyMenuBarIcons()
+        }
+    }
+
+    /// Writes every installed app's `showMenuBarIcon` to match MacHub's choice.
+    func applyMenuBarIcons() {
+        let show = UserDefaults.standard.bool(forKey: "showAppMenuBarIcons")
+        for app in Catalog.apps where isInstalled(app) {
+            if defaults(app).object(forKey: HubProtocol.menuBarIconKey) as? Bool != show {
+                set(app, HubProtocol.menuBarIconKey, show)
+            }
+        }
+        tick += 1
+    }
+
+    var launchesAtLogin: Bool {
+        get { _ = tick; return SMAppService.mainApp.status == .enabled }
+        set {
+            if newValue {
+                try? SMAppService.mainApp.register()
+            } else {
+                try? SMAppService.mainApp.unregister()
+            }
+            tick += 1
+        }
     }
 
     // MARK: Status

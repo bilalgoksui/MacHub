@@ -18,6 +18,8 @@ enum HubProtocol {
     static let settingsChanged = Notification.Name("com.bilalgoksui.MacHub.settingsChanged")
     static let versionKey = "hub.protocol"
     static let launchAtLoginKey = "launchAtLogin"
+    /// Apps hide their own menu bar icon when this is false (MacHub shows one for all).
+    static let menuBarIconKey = "showMenuBarIcon"
 }
 
 struct HubSetting: Identifiable {
@@ -39,7 +41,7 @@ struct HubApp: Identifiable {
     let path: String
     let blurb: String
     let symbol: String
-    let tint: Color
+    let pastel: Pastel
     let settings: [HubSetting]
     var id: String { bundleID }
 }
@@ -52,13 +54,23 @@ enum Catalog {
             name: "Clipboard History",
             path: "/Applications/Clipboard History.app",
             blurb: L10n.t("Everything you copy, one ⇧⌘V away", "Kopyaladığın her şey ⇧⌘V ile elinin altında"),
-            symbol: "doc.on.clipboard",
-            tint: .blue,
+            symbol: "list.clipboard.fill",
+            pastel: .sky,
             settings: [
                 HubSetting(
                     key: "maxItems",
                     title: L10n.t("History size", "Geçmiş boyutu"),
                     kind: .number(default: 400, presets: [50, 100, 200, 400], unit: "", isInteger: true, range: 10...5000, step: 10)
+                ),
+                HubSetting(
+                    key: "logEnabled",
+                    title: L10n.t("Keep a copy log", "Kopyalama günlüğü tut"),
+                    kind: .toggle(default: true)
+                ),
+                HubSetting(
+                    key: "logMaxMB",
+                    title: L10n.t("Copy log size", "Günlük boyutu"),
+                    kind: .number(default: 5, presets: [2, 5, 10, 25], unit: "MB", isInteger: true, range: 1...100, step: 1)
                 ),
                 HubSetting(
                     key: "copyScreenshots",
@@ -72,8 +84,8 @@ enum Catalog {
             name: "OpenTab",
             path: "/Applications/OpenTab.app",
             blurb: L10n.t("Windows-style ⌥⇥ window switcher", "Windows tarzı ⌥⇥ pencere geçişi"),
-            symbol: "rectangle.stack",
-            tint: .orange,
+            symbol: "rectangle.on.rectangle",
+            pastel: .peach,
             settings: [
                 HubSetting(
                     key: "includeMinimized",
@@ -92,8 +104,8 @@ enum Catalog {
             name: "Reverse Scroll",
             path: "/Applications/Reverse Scroll.app",
             blurb: L10n.t("Reverses the mouse wheel, leaves the trackpad alone", "Fare tekerini ters çevirir, trackpad'e dokunmaz"),
-            symbol: "computermouse",
-            tint: .green,
+            symbol: "computermouse.fill",
+            pastel: .mint,
             settings: [
                 HubSetting(
                     key: "enabled",
@@ -112,8 +124,8 @@ enum Catalog {
             name: "OpenNotch",
             path: "/Applications/OpenNotch.app",
             blurb: L10n.t("A little island around the notch", "Çentiğin etrafında küçük bir ada"),
-            symbol: "button.roundedtop.horizontal.fill",
-            tint: .purple,
+            symbol: "rectangle.topthird.inset.filled",
+            pastel: .lavender,
             settings: [
                 HubSetting(
                     key: "expandOnHover",
