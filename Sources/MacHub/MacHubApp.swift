@@ -1,31 +1,89 @@
+import AppKit
 import SwiftUI
 
 @main
 struct MacHubApp: App {
-    @StateObject private var store: HubStore
-
-    init() {
-        let snapshot = ProcessInfo.processInfo.environment["MACHUB_SNAPSHOT"] != nil
-        _store = StateObject(wrappedValue: HubStore(applyIcons: !snapshot))
-        if snapshot {
-            NSApplication.shared.setActivationPolicy(.prohibited)
-            DispatchQueue.main.async { Snapshot.runIfRequested(store: HubStore(applyIcons: false)) }
-        }
-    }
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("MacHub", id: "hub") {
-            HubView()
-                .environmentObject(store)
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                    store.refreshRunning()
-                }
+        // MacHub's own two settings live in the standard Settings window (⌘,).
+        Settings {
+            HubSettings()
+                .environmentObject(delegate.store)
         }
-        .windowResizability(.contentSize)
+    }
+}
 
-        MenuBarExtra("MacHub", systemImage: "house.fill") {
-            HubMenu().environmentObject(store)
+/// Owns the hub window and the single menu bar icon.
+/// Left click opens the window; right click shows "Open MacHub" and "Quit".
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let snapshot = ProcessInfo.processInfo.environment["MACHUB_SNAPSHOT"] != nil
+    lazy var store = HubStore(applyIcons: !snapshot)
+    private var window: NSWindow?
+    private var statusItem: NSStatusItem?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if snapshot {
+            NSApp.setActivationPolicy(.prohibited)
+            Snapshot.runIfRequested(store: store)
+            return
         }
+        setUpStatusItem()
+        showWindow()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showWindow()
+        return false
+    }
+
+    @objc func showWindow() {
+        if window == nil {
+            let host = NSHostingController(rootView: HubView().environmentObject(store))
+            host.sizingOptions = [.preferredContentSize]
+            let window = NSWindow(contentViewController: host)
+            window.title = "MacHub"
+            window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.backgroundColor = NSColor(hex: 0x161617)
+            window.isReleasedWhenClosed = false
+            window.center()
+            self.window = window
+        }
+        store.refreshRunning()
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func setUpStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let image = NSImage(systemSymbolName: "house", accessibilityDescription: "MacHub")
+        image?.isTemplate = true
+        item.button?.image = image
+        item.button?.target = self
+        item.button?.action = #selector(statusItemClicked(_:))
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        statusItem = item
+    }
+
+    @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        let wantsMenu = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
+        guard wantsMenu, let statusItem else {
+            showWindow()
+            return
+        }
+        let menu = NSMenu()
+        let open = NSMenuItem(title: L10n.t("Open MacHub", "MacHub'ı aç"), action: #selector(showWindow), keyEquivalent: "")
+        open.target = self
+        menu.addItem(open)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: L10n.t("Quit", "Çık"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        statusItem.menu = menu
+        statusItem.button?.performClick(nil)
+        statusItem.menu = nil
     }
 }
 
@@ -33,151 +91,106 @@ struct MacHubApp: App {
 
 struct HubView: View {
     @EnvironmentObject private var store: HubStore
-    // MACHUB_SELECT picks the open card for snapshots.
+    // MACHUB_SELECT picks the selected card for snapshots.
     @State private var selected: String? = ProcessInfo.processInfo.environment["MACHUB_SELECT"] ?? Catalog.apps.first?.id
 
-    private let perRow = 4
+    private let columns = 3
+    static let cardSize = CGSize(width: 170, height: 136)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            header
+        VStack(alignment: .leading, spacing: 12) {
             Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                ForEach(Array(stride(from: 0, to: Catalog.apps.count, by: perRow)), id: \.self) { start in
+                let slots = Catalog.apps.count + 1 // + "New app" placeholder
+                ForEach(Array(stride(from: 0, to: slots, by: columns)), id: \.self) { start in
                     GridRow {
-                        ForEach(start..<start + perRow, id: \.self) { index in
+                        ForEach(start..<start + columns, id: \.self) { index in
                             if index < Catalog.apps.count {
-                                tile(Catalog.apps[index])
+                                card(Catalog.apps[index])
+                            } else if index == Catalog.apps.count {
+                                NewAppCard()
                             } else {
-                                Color.clear.gridCellUnsizedAxes(.vertical)
+                                Color.clear.frame(width: Self.cardSize.width, height: Self.cardSize.height)
                             }
                         }
                     }
                 }
             }
             if let app = Catalog.apps.first(where: { $0.id == selected }) {
-                DetailPanel(app: app)
-                    .id(app.id)
-                    .transition(.opacity.combined(with: .offset(y: -6)))
+                DetailPanel(app: app).id(app.id)
             }
-            HubSettings()
-            Text(L10n.t("Free & open source · no ads · no tracking", "Ücretsiz ve açık kaynak · reklam yok · takip yok"))
-                .font(.system(size: 11, design: .rounded))
-                .foregroundStyle(Theme.muted.opacity(0.8))
-                .frame(maxWidth: .infinity)
         }
-        .padding(22)
-        .frame(width: 560)
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(18)
+        .fixedSize()
         .background(Theme.background)
-        .foregroundStyle(Theme.ink)
-        .fontDesign(.rounded)
+        .foregroundStyle(Theme.text)
+        .preferredColorScheme(.dark)
     }
 
-    private func tile(_ app: HubApp) -> some View {
-        AppTile(app: app, selected: selected == app.id)
+    private func card(_ app: HubApp) -> some View {
+        AppCard(app: app, selected: selected == app.id)
             .onTapGesture {
-                withAnimation(.spring(duration: 0.35, bounce: 0.2)) {
-                    selected = selected == app.id ? nil : app.id
-                }
+                selected = selected == app.id ? nil : app.id
             }
-    }
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "house.fill")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(Theme.logo, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .shadow(color: Color(hex: 0xF6B8C3).opacity(0.5), radius: 8, y: 3)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("MacHub").font(.system(size: 20, weight: .bold, design: .rounded))
-                Text(L10n.t("Your little apps, all cozy in one place", "Küçük uygulamaların, tek bir sıcak yuvada"))
-                    .font(.system(size: 12.5, design: .rounded))
-                    .foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            let count = store.running.count
-            HStack(spacing: 5) {
-                Circle().fill(Pastel.mint.ink).frame(width: 6, height: 6)
-                Text(L10n.t("\(count) running", "\(count) açık"))
-            }
-            .font(.system(size: 12, weight: .semibold, design: .rounded))
-            .foregroundStyle(Theme.muted)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Theme.sunken, in: Capsule())
-        }
     }
 }
 
-/// A small block in the grid: pastel icon, name, status and an on/off pill.
-struct AppTile: View {
+/// Big, nearly square card: icon tile top-left, name / live info / status bottom-left.
+struct AppCard: View {
     @EnvironmentObject private var store: HubStore
     let app: HubApp
     let selected: Bool
-    @State private var hovering = false
 
     var body: some View {
         let installed = store.isInstalled(app)
         let running = store.isRunning(app)
 
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                AppBadge(app: app, size: 40)
-                Spacer(minLength: 0)
-                if installed {
-                    Toggle("", isOn: Binding(get: { running }, set: { store.setRunning(app, $0) }))
-                        .toggleStyle(PillToggleStyle(tint: app.pastel.ink, small: true))
-                        .labelsHidden()
-                        .help(running ? L10n.t("Quit", "Kapat") : L10n.t("Start", "Başlat"))
+        VStack(alignment: .leading, spacing: 0) {
+            LineIcon(icon: app.icon, color: selected ? Theme.text : Theme.stroke)
+                .frame(width: 46, height: 46)
+                .background(Theme.tile, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Spacer(minLength: 0)
+            Text(app.name)
+                .font(.system(size: 14, weight: .medium))
+                .lineLimit(1)
+            Text(store.info(app))
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+                .padding(.top, 2)
+            Group {
+                if !installed {
+                    Text(L10n.t("Not installed", "Kurulu değil")).foregroundStyle(Theme.muted)
+                } else if running {
+                    Text("● " + L10n.t("On", "Açık")).foregroundStyle(Theme.text)
+                } else {
+                    Text("○ " + L10n.t("Off", "Kapalı")).foregroundStyle(Theme.muted)
                 }
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(app.name)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(!installed ? L10n.t("Not installed", "Kurulu değil")
-                     : running ? L10n.t("Running", "Açık") : L10n.t("Off", "Kapalı"))
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(running ? app.pastel.ink : Theme.muted)
-            }
+            .font(.system(size: 11))
+            .padding(.top, 6)
         }
-        .padding(13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(
-            fill: selected ? app.pastel.soft : Theme.surface,
-            stroke: selected ? app.pastel.ink.opacity(0.45) : Theme.hairline,
-            radius: 18
-        )
-        .scaleEffect(hovering && !selected ? 1.02 : 1)
-        .animation(.spring(duration: 0.25), value: hovering)
-        .onHover { hovering = $0 }
-        .opacity(installed ? 1 : 0.55)
-        .contentShape(Rectangle())
+        .padding(14)
+        .frame(width: HubView.cardSize.width, height: HubView.cardSize.height, alignment: .leading)
+        .card(stroke: selected ? Theme.text : Theme.border, lineWidth: selected ? 1.5 : 1)
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
-/// The app's mark: its symbol in a soft pastel squircle.
-struct AppBadge: View {
-    let app: HubApp
-    let size: CGFloat
-
+/// Dashed placeholder for the next app.
+struct NewAppCard: View {
     var body: some View {
-        Image(systemName: app.symbol)
-            .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(app.pastel.ink)
-            .frame(width: size, height: size)
-            .background(app.pastel.soft, in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+        Text("+ " + L10n.t("New app", "Yeni uygulama"))
+            .font(.system(size: 13))
+            .foregroundStyle(Theme.muted)
+            .frame(width: HubView.cardSize.width, height: HubView.cardSize.height)
             .overlay(
-                RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                    .strokeBorder(app.pastel.ink.opacity(0.12))
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
             )
     }
 }
 
-/// Settings of the selected app, shown under the grid in the same window.
+/// The selected app's settings, under the grid in the same window.
 struct DetailPanel: View {
     @EnvironmentObject private var store: HubStore
     let app: HubApp
@@ -186,44 +199,49 @@ struct DetailPanel: View {
         let installed = store.isInstalled(app)
         let running = store.isRunning(app)
 
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                AppBadge(app: app, size: 34)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(app.name).font(.system(size: 15, weight: .bold, design: .rounded))
-                    Text(app.blurb)
-                        .font(.system(size: 12, design: .rounded))
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
+        VStack(spacing: 0) {
+            HStack {
+                Text(app.name).font(.system(size: 14, weight: .medium))
+                Spacer()
+                if installed {
+                    OnOffControl(isOn: running) { store.setRunning(app, $0) }
                 }
             }
-            if installed {
-                VStack(spacing: 0) {
-                    ForEach(app.settings) { setting in
-                        SettingRow(app: app, setting: setting)
-                        Divider().overlay(Theme.hairline)
-                    }
-                    LoginRow(app: app, running: running)
-                }
-                .padding(.horizontal, 14)
-                .background(Theme.sunken.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.bottom, 10)
 
+            if installed {
+                ForEach(app.settings) { setting in
+                    Hairline()
+                    SettingRow(app: app, setting: setting)
+                }
+                Hairline()
+                LoginRow(app: app, running: running)
                 if !store.speaksHub(app) {
-                    Label(
-                        L10n.t("This version applies changes on its next launch.", "Bu sürüm değişiklikleri bir sonraki açılışta uygular."),
-                        systemImage: "info.circle"
-                    )
-                    .font(.system(size: 11, design: .rounded))
-                    .foregroundStyle(Theme.muted)
+                    Hairline()
+                    Text(L10n.t("This version applies changes on its next launch.", "Bu sürüm değişiklikleri bir sonraki açılışta uygular."))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 10)
                 }
             } else {
-                Label(L10n.t("Not in Applications yet.", "Henüz Uygulamalar klasöründe yok."), systemImage: "shippingbox")
-                    .font(.system(size: 12.5, design: .rounded))
+                Hairline()
+                Text(L10n.t("Not in Applications yet.", "Henüz Uygulamalar klasöründe yok."))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 10)
             }
         }
-        .padding(16)
+        .padding(14)
+        .frame(maxWidth: .infinity)
         .card()
+    }
+}
+
+struct Hairline: View {
+    var body: some View {
+        Rectangle().fill(Theme.hairline).frame(height: 1)
     }
 }
 
@@ -233,95 +251,60 @@ struct SettingRow: View {
     let setting: HubSetting
 
     var body: some View {
-        Group {
+        HStack {
+            Text(setting.title)
+            Spacer()
             switch setting.kind {
             case let .toggle(fallback):
-                Toggle(isOn: Binding(
-                    get: { store.bool(app, setting.key, default: fallback) },
-                    set: { store.set(app, setting.key, $0) }
-                )) {
-                    Text(setting.title).frame(maxWidth: .infinity, alignment: .leading)
+                OnOffControl(isOn: store.bool(app, setting.key, default: fallback)) {
+                    store.set(app, setting.key, $0)
                 }
-                .toggleStyle(PillToggleStyle(tint: app.pastel.ink))
-
-            case let .number(fallback, presets, unit, isInteger, range, step):
-                NumberRow(
-                    title: setting.title,
+            case let .number(fallback, _, unit, isInteger, range, _):
+                NumberField(
                     value: store.number(app, setting.key, default: fallback),
-                    presets: presets,
                     unit: unit,
                     isInteger: isInteger,
                     range: range,
-                    step: step,
-                    tint: app.pastel,
                     set: { store.set(app, setting.key, isInteger ? Int($0) as Any : $0 as Any) }
                 )
             }
         }
-        .font(.system(size: 13, design: .rounded))
-        .padding(.vertical, 10)
+        .font(.system(size: 13))
+        .padding(.vertical, 9)
     }
 }
 
-/// Type a value, nudge it with − / +, or tap a preset chip. Always clamped to `range`.
-struct NumberRow: View {
-    let title: String
+/// Small bordered field you type into. Commits on Return or focus loss; always clamped to `range`.
+struct NumberField: View {
     let value: Double
-    let presets: [Double]
     let unit: String
     let isInteger: Bool
     let range: ClosedRange<Double>
-    let step: Double
-    let tint: Pastel
     let set: (Double) -> Void
 
     @State private var draft = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            HStack {
-                Text(title)
-                Spacer()
-                HStack(spacing: 2) {
-                    nudge("minus", by: -step)
-                    HStack(spacing: 3) {
-                        TextField("", text: $draft)
-                            .textFieldStyle(.plain)
-                            .multilineTextAlignment(.center)
-                            .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
-                            .frame(width: 44)
-                            .focused($focused)
-                            .onSubmit(commit)
-                        if !unit.isEmpty {
-                            Text(unit)
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundStyle(Theme.muted)
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                    .background(Theme.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(focused ? tint.ink.opacity(0.6) : Theme.hairline, lineWidth: focused ? 1.5 : 1))
-                    nudge("plus", by: step)
-                }
-                .padding(3)
-                .background(tint.soft, in: Capsule())
+        HStack(spacing: 6) {
+            TextField("", text: $draft)
+                .textFieldStyle(.plain)
+                .multilineTextAlignment(.trailing)
+                .font(.system(size: 12).monospacedDigit())
+                .frame(width: 46)
+                .focused($focused)
+                .onSubmit(commit)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(focused ? Theme.text.opacity(0.6) : Theme.border, lineWidth: 1)
+                )
                 .help("\(Self.text(range.lowerBound))–\(Self.text(range.upperBound))\(unit.isEmpty ? "" : " " + unit)")
-            }
-            HStack(spacing: 6) {
-                ForEach(presets, id: \.self) { preset in
-                    let on = preset == value
-                    Text(Self.text(preset))
-                        .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(on ? Color.white : Theme.muted)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3)
-                        .background(on ? tint.ink : Theme.surface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(on ? Color.clear : Theme.hairline))
-                        .contentShape(Capsule())
-                        .onTapGesture { set(preset) }
-                }
+            if !unit.isEmpty {
+                Text(unit)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.muted)
             }
         }
         .onAppear { draft = Self.text(value) }
@@ -333,32 +316,15 @@ struct NumberRow: View {
         }
     }
 
-    private func nudge(_ symbol: String, by delta: Double) -> some View {
-        Button {
-            set(clamp(value + delta))
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(tint.ink)
-                .frame(width: 22, height: 22)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-    }
-
     private func commit() {
         let cleaned = draft.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         guard let typed = Double(cleaned), typed.isFinite else {
             draft = Self.text(value)
             return
         }
-        let clamped = clamp(isInteger ? typed.rounded() : typed)
+        let clamped = min(max(isInteger ? typed.rounded() : typed, range.lowerBound), range.upperBound)
         if clamped != value { set(clamped) }
         draft = Self.text(clamped)
-    }
-
-    private func clamp(_ number: Double) -> Double {
-        min(max(number, range.lowerBound), range.upperBound)
     }
 
     private static func text(_ number: Double) -> String {
@@ -374,55 +340,89 @@ struct LoginRow: View {
     var body: some View {
         let speaks = store.speaksHub(app)
         let live = running && speaks
-        Toggle(isOn: Binding(
-            get: { store.bool(app, HubProtocol.launchAtLoginKey, default: false) },
-            set: { store.set(app, HubProtocol.launchAtLoginKey, $0) }
-        )) {
+        HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text(L10n.t("Launch at login", "Girişte otomatik başlat"))
                 if speaks && !running {
                     Text(L10n.t("Change it while the app is running", "Uygulama açıkken değiştirilebilir"))
-                        .font(.system(size: 11, design: .rounded))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.muted)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer()
+            OnOffControl(isOn: store.bool(app, HubProtocol.launchAtLoginKey, default: false)) {
+                store.set(app, HubProtocol.launchAtLoginKey, $0)
+            }
+            .disabled(!live)
+            .opacity(live ? 1 : 0.5)
         }
-        .toggleStyle(PillToggleStyle(tint: app.pastel.ink))
-        .font(.system(size: 13, design: .rounded))
-        .padding(.vertical, 10)
-        .disabled(!live)
-        .opacity(live ? 1 : 0.6)
+        .font(.system(size: 13))
+        .padding(.top, 9)
     }
 }
 
-/// MacHub's own little settings at the bottom of the window.
+/// MacHub's own settings (Settings window, ⌘,).
 struct HubSettings: View {
     @EnvironmentObject private var store: HubStore
 
     var body: some View {
         VStack(spacing: 0) {
-            Toggle(isOn: Binding(get: { store.showAppMenuBarIcons }, set: { store.showAppMenuBarIcons = $0 })) {
+            HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(L10n.t("Show each app's own menu bar icon", "Her uygulamanın kendi menü çubuğu simgesi"))
-                    Text(L10n.t("Off: MacHub's single icon handles them all", "Kapalıyken MacHub'ın tek simgesi hepsini yönetir"))
-                        .font(.system(size: 11, design: .rounded))
+                    Text(L10n.t("Off: MacHub's single icon stands in for all", "Kapalıyken yalnız MacHub'ın simgesi görünür"))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.muted)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer()
+                OnOffControl(isOn: store.showAppMenuBarIcons) { store.showAppMenuBarIcons = $0 }
             }
-            .padding(.vertical, 10)
-            Divider().overlay(Theme.hairline)
-            Toggle(isOn: Binding(get: { store.launchesAtLogin }, set: { store.launchesAtLogin = $0 })) {
+            .padding(.bottom, 9)
+            Hairline()
+            HStack {
                 Text(L10n.t("Launch MacHub at login", "MacHub'ı girişte başlat"))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer()
+                OnOffControl(isOn: store.launchesAtLogin) { store.launchesAtLogin = $0 }
             }
-            .padding(.vertical, 10)
+            .padding(.top, 9)
         }
-        .toggleStyle(PillToggleStyle(tint: Color(hex: 0xEE9AAB)))
-        .font(.system(size: 13, design: .rounded))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 2)
+        .font(.system(size: 13))
+        .padding(14)
         .card()
+        .padding(18)
+        .frame(width: 470)
+        .background(Theme.background)
+        .foregroundStyle(Theme.text)
+        .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Live one-line info on each card
+
+extension HubStore {
+    func info(_ app: HubApp) -> String {
+        _ = tick
+        switch app.icon {
+        case .clipboard:
+            let limit = Int(number(app, "maxItems", default: 400))
+            let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("ClipboardHistory/items.json")
+            let count = (try? Data(contentsOf: file))
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] }?.count ?? 0
+            return L10n.t("\(count) / \(limit) items", "\(count) / \(limit) kayıt")
+        case .windows:
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+            let windows = list.filter { ($0[kCGWindowLayer as String] as? Int) == 0 }.count
+            return L10n.t("⌥⇥ · \(windows) windows", "⌥⇥ · \(windows) pencere")
+        case .mouse:
+            return bool(app, "enabled", default: true)
+                ? L10n.t("Mouse reversed · trackpad normal", "Fare ters · trackpad normal")
+                : L10n.t("Mouse normal · trackpad normal", "Fare normal · trackpad normal")
+        case .notch:
+            return L10n.t("Music and shelf at the notch", "Çentikte müzik ve raf")
+        case .vault:
+            let minutes = Int(number(app, "autoLockMinutes", default: 5))
+            return L10n.t("Encrypted · locks after \(minutes) min", "Şifreli · \(minutes) dk'da kilit")
+        }
     }
 }

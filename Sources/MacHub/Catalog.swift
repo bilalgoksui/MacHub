@@ -40,8 +40,7 @@ struct HubApp: Identifiable {
     let name: String
     let path: String
     let blurb: String
-    let symbol: String
-    let pastel: Pastel
+    let icon: AppIcon
     let settings: [HubSetting]
     /// False for apps without a menu bar icon (MacHub leaves `showMenuBarIcon` alone).
     var hasMenuBarIcon = true
@@ -56,8 +55,7 @@ enum Catalog {
             name: "Clipboard History",
             path: "/Applications/Clipboard History.app",
             blurb: L10n.t("Everything you copy, one ⇧⌘V away", "Kopyaladığın her şey ⇧⌘V ile elinin altında"),
-            symbol: "list.clipboard.fill",
-            pastel: .sky,
+            icon: .clipboard,
             settings: [
                 HubSetting(
                     key: "maxItems",
@@ -86,8 +84,7 @@ enum Catalog {
             name: "OpenTab",
             path: "/Applications/OpenTab.app",
             blurb: L10n.t("Windows-style ⌥⇥ window switcher", "Windows tarzı ⌥⇥ pencere geçişi"),
-            symbol: "rectangle.on.rectangle",
-            pastel: .peach,
+            icon: .windows,
             settings: [
                 HubSetting(
                     key: "includeMinimized",
@@ -106,8 +103,7 @@ enum Catalog {
             name: "Reverse Scroll",
             path: "/Applications/Reverse Scroll.app",
             blurb: L10n.t("Reverses the mouse wheel, leaves the trackpad alone", "Fare tekerini ters çevirir, trackpad'e dokunmaz"),
-            symbol: "computermouse.fill",
-            pastel: .mint,
+            icon: .mouse,
             settings: [
                 HubSetting(
                     key: "enabled",
@@ -126,8 +122,7 @@ enum Catalog {
             name: "OpenNotch",
             path: "/Applications/OpenNotch.app",
             blurb: L10n.t("A little island around the notch", "Çentiğin etrafında küçük bir ada"),
-            symbol: "rectangle.topthird.inset.filled",
-            pastel: .lavender,
+            icon: .notch,
             settings: [
                 HubSetting(
                     key: "expandOnHover",
@@ -146,8 +141,7 @@ enum Catalog {
             name: "OpenVault",
             path: "/Applications/OpenVault.app",
             blurb: L10n.t("Your passwords, encrypted, only on this Mac", "Şifrelerin, şifreli ve yalnızca bu Mac'te"),
-            symbol: "lock.fill",
-            pastel: .butter,
+            icon: .vault,
             settings: [
                 HubSetting(
                     key: "autoLockMinutes",

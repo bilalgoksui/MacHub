@@ -8,9 +8,7 @@ enum Snapshot {
     static func runIfRequested(store: HubStore) {
         guard let path = ProcessInfo.processInfo.environment["MACHUB_SNAPSHOT"] else { return }
         let host = NSHostingView(rootView: HubView().environmentObject(store))
-        if let look = ProcessInfo.processInfo.environment["MACHUB_APPEARANCE"] {
-            host.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
-        }
+        host.appearance = NSAppearance(named: .darkAqua)
         let size = host.fittingSize
         let window = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: size.width, height: size.height),
                               styleMask: [.borderless], backing: .buffered, defer: false)
