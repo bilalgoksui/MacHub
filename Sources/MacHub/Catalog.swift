@@ -18,13 +18,15 @@ enum HubProtocol {
     static let settingsChanged = Notification.Name("com.bilalgoksui.MacHub.settingsChanged")
     static let versionKey = "hub.protocol"
     static let launchAtLoginKey = "launchAtLogin"
+    /// Apps hide their own menu bar icon when this is false (MacHub shows one for all).
+    static let menuBarIconKey = "showMenuBarIcon"
 }
 
 struct HubSetting: Identifiable {
     enum Kind {
         case toggle(default: Bool)
-        /// Numeric value picked from `options`; `custom` allows any value in the range.
-        case number(default: Double, options: [Double], unit: String, isInteger: Bool, custom: ClosedRange<Double>?)
+        /// Numeric value: typed by hand, stepped, or picked from `presets`; always clamped to `range`.
+        case number(default: Double, presets: [Double], unit: String, isInteger: Bool, range: ClosedRange<Double>, step: Double)
     }
 
     let key: String
@@ -38,9 +40,10 @@ struct HubApp: Identifiable {
     let name: String
     let path: String
     let blurb: String
-    let symbol: String
-    let tint: Color
+    let icon: AppIcon
     let settings: [HubSetting]
+    /// False for apps without a menu bar icon (MacHub leaves `showMenuBarIcon` alone).
+    var hasMenuBarIcon = true
     var id: String { bundleID }
 }
 
@@ -52,13 +55,22 @@ enum Catalog {
             name: "Clipboard History",
             path: "/Applications/Clipboard History.app",
             blurb: L10n.t("Everything you copy, one ⇧⌘V away", "Kopyaladığın her şey ⇧⌘V ile elinin altında"),
-            symbol: "doc.on.clipboard",
-            tint: .blue,
+            icon: .clipboard,
             settings: [
                 HubSetting(
                     key: "maxItems",
                     title: L10n.t("History size", "Geçmiş boyutu"),
-                    kind: .number(default: 400, options: [50, 100, 200, 400], unit: "", isInteger: true, custom: 10...5000)
+                    kind: .number(default: 400, presets: [50, 100, 200, 400], unit: "", isInteger: true, range: 10...5000, step: 10)
+                ),
+                HubSetting(
+                    key: "logEnabled",
+                    title: L10n.t("Keep a copy log", "Kopyalama günlüğü tut"),
+                    kind: .toggle(default: true)
+                ),
+                HubSetting(
+                    key: "logMaxMB",
+                    title: L10n.t("Copy log size", "Günlük boyutu"),
+                    kind: .number(default: 5, presets: [2, 5, 10, 25], unit: "MB", isInteger: true, range: 1...100, step: 1)
                 ),
                 HubSetting(
                     key: "copyScreenshots",
@@ -72,8 +84,7 @@ enum Catalog {
             name: "OpenTab",
             path: "/Applications/OpenTab.app",
             blurb: L10n.t("Windows-style ⌥⇥ window switcher", "Windows tarzı ⌥⇥ pencere geçişi"),
-            symbol: "rectangle.stack",
-            tint: .orange,
+            icon: .windows,
             settings: [
                 HubSetting(
                     key: "includeMinimized",
@@ -92,8 +103,7 @@ enum Catalog {
             name: "Reverse Scroll",
             path: "/Applications/Reverse Scroll.app",
             blurb: L10n.t("Reverses the mouse wheel, leaves the trackpad alone", "Fare tekerini ters çevirir, trackpad'e dokunmaz"),
-            symbol: "computermouse",
-            tint: .green,
+            icon: .mouse,
             settings: [
                 HubSetting(
                     key: "enabled",
@@ -112,8 +122,7 @@ enum Catalog {
             name: "OpenNotch",
             path: "/Applications/OpenNotch.app",
             blurb: L10n.t("A little island around the notch", "Çentiğin etrafında küçük bir ada"),
-            symbol: "button.roundedtop.horizontal.fill",
-            tint: .purple,
+            icon: .notch,
             settings: [
                 HubSetting(
                     key: "expandOnHover",
@@ -123,9 +132,29 @@ enum Catalog {
                 HubSetting(
                     key: "collapseDelayMs",
                     title: L10n.t("Close delay", "Kapanma gecikmesi"),
-                    kind: .number(default: 200, options: [200, 500, 1000, 2000], unit: "ms", isInteger: false, custom: nil)
+                    kind: .number(default: 200, presets: [200, 500, 1000, 2000], unit: "ms", isInteger: false, range: 0...10000, step: 50)
                 ),
             ]
+        ),
+        HubApp(
+            bundleID: "com.bilalgoksui.OpenVault",
+            name: "OpenVault",
+            path: "/Applications/OpenVault.app",
+            blurb: L10n.t("Your passwords, encrypted, only on this Mac", "Şifrelerin, şifreli ve yalnızca bu Mac'te"),
+            icon: .vault,
+            settings: [
+                HubSetting(
+                    key: "autoLockMinutes",
+                    title: L10n.t("Auto-lock after idle", "Boşta kalınca kilitle"),
+                    kind: .number(default: 5, presets: [1, 5, 15, 60], unit: L10n.t("min", "dk"), isInteger: true, range: 1...240, step: 1)
+                ),
+                HubSetting(
+                    key: "clipboardClearSeconds",
+                    title: L10n.t("Clear copied password after", "Kopyalanan şifreyi sil"),
+                    kind: .number(default: 30, presets: [10, 30, 60, 120], unit: L10n.t("sec", "sn"), isInteger: true, range: 5...600, step: 5)
+                ),
+            ],
+            hasMenuBarIcon: false
         ),
     ]
 }
