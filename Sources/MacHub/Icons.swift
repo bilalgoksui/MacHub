@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Hand-drawn line icons (24×24 grid, stroke 1.6, round caps). No SF Symbols.
 enum AppIcon {
-    case clipboard, windows, mouse, notch, vault
+    case clipboard, windows, mouse, notch, vault, mixer
 }
 
 struct LineIcon: View {
@@ -105,6 +105,17 @@ struct LineIcon: View {
                 Part(path: Self.line([P(x: 12, y: 11), P(x: 12, y: 9.2)])),
                 Part(path: Self.line([P(x: 7, y: 18.5), P(x: 7, y: 20.5)])),
                 Part(path: Self.line([P(x: 17, y: 18.5), P(x: 17, y: 20.5)])),
+            ]
+
+        case .mixer:
+            // Three faders, each knob at a different height and hiding its track.
+            return [
+                Part(path: Self.line([P(x: 6, y: 4), P(x: 6, y: 20)])),
+                Part(path: Self.line([P(x: 12, y: 4), P(x: 12, y: 20)])),
+                Part(path: Self.line([P(x: 18, y: 4), P(x: 18, y: 20)])),
+                Part(path: Path(ellipseIn: CGRect(x: 4, y: 12, width: 4, height: 4)), occludes: true),
+                Part(path: Path(ellipseIn: CGRect(x: 10, y: 6, width: 4, height: 4)), occludes: true),
+                Part(path: Path(ellipseIn: CGRect(x: 16, y: 14, width: 4, height: 4)), occludes: true),
             ]
         }
     }

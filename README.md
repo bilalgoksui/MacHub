@@ -2,7 +2,7 @@
 
 One small, free home for my Mac utilities: see which are installed and running, start or stop them, and change their settings — all in one window.
 
-Apps today: **Clipboard History**, **OpenTab**, **Reverse Scroll**, **OpenNotch**.
+Apps today: **Clipboard History**, **OpenTab**, **Reverse Scroll**, **OpenNotch**, **OpenVault**, **OpenMixer**.
 
 No network, no telemetry, no ads, no paid features. Turkish or English, following the macOS language.
 

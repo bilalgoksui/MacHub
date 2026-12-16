@@ -423,6 +423,8 @@ extension HubStore {
         case .vault:
             let minutes = Int(number(app, "autoLockMinutes", default: 5))
             return L10n.t("Encrypted · locks after \(minutes) min", "Şifreli · \(minutes) dk'da kilit")
+        case .mixer:
+            return L10n.t("Per-app volume and output", "Uygulama başına ses ve çıkış")
         }
     }
 }

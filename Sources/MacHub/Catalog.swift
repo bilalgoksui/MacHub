@@ -156,5 +156,20 @@ enum Catalog {
             ],
             hasMenuBarIcon: false
         ),
+        HubApp(
+            bundleID: "com.bilalgoksui.OpenMixer",
+            name: "OpenMixer",
+            path: "/Applications/OpenMixer.app",
+            blurb: L10n.t("Volume and output device for each app", "Her uygulamaya ayrı ses ve çıkış cihazı"),
+            icon: .mixer,
+            settings: [
+                HubSetting(
+                    key: "rememberSettings",
+                    title: L10n.t("Remember per-app settings", "Uygulama ayarlarını hatırla"),
+                    kind: .toggle(default: true)
+                ),
+            ],
+            hasMenuBarIcon: false
+        ),
     ]
 }
