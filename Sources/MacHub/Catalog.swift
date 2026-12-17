@@ -171,5 +171,20 @@ enum Catalog {
             ],
             hasMenuBarIcon: false
         ),
+        HubApp(
+            bundleID: "com.bilalgoksui.OpenSensors",
+            name: "OpenSensors",
+            path: "/Applications/OpenSensors.app",
+            blurb: L10n.t("Your Mac's temperatures, power and battery", "Mac'inin ısısı, gücü ve bataryası"),
+            icon: .sensors,
+            settings: [
+                HubSetting(
+                    key: "refreshSeconds",
+                    title: L10n.t("Refresh every", "Yenileme sıklığı"),
+                    kind: .number(default: 2, presets: [1, 2, 5, 10], unit: L10n.t("sec", "sn"), isInteger: true, range: 1...60, step: 1)
+                ),
+            ],
+            hasMenuBarIcon: false
+        ),
     ]
 }
