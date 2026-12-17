@@ -425,6 +425,8 @@ extension HubStore {
             return L10n.t("Encrypted · locks after \(minutes) min", "Şifreli · \(minutes) dk'da kilit")
         case .mixer:
             return L10n.t("Per-app volume and output", "Uygulama başına ses ve çıkış")
+        case .sensors:
+            return L10n.t("Temperatures, power and battery", "Isı, güç ve batarya")
         }
     }
 }

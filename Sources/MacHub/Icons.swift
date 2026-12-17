@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Hand-drawn line icons (24×24 grid, stroke 1.6, round caps). No SF Symbols.
 enum AppIcon {
-    case clipboard, windows, mouse, notch, vault, mixer
+    case clipboard, windows, mouse, notch, vault, mixer, sensors
 }
 
 struct LineIcon: View {
@@ -116,6 +116,21 @@ struct LineIcon: View {
                 Part(path: Path(ellipseIn: CGRect(x: 4, y: 12, width: 4, height: 4)), occludes: true),
                 Part(path: Path(ellipseIn: CGRect(x: 10, y: 6, width: 4, height: 4)), occludes: true),
                 Part(path: Path(ellipseIn: CGRect(x: 16, y: 14, width: 4, height: 4)), occludes: true),
+            ]
+
+        case .sensors:
+            // Thermometer: stem with a bulb, the mercury line, two scale ticks.
+            var body = Path()
+            body.move(to: P(x: 9.5, y: 14.2))
+            body.addLine(to: P(x: 9.5, y: 5.5))
+            body.addArc(center: P(x: 12, y: 5.5), radius: 2.5, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+            body.addLine(to: P(x: 14.5, y: 14.2))
+            body.addArc(center: P(x: 12, y: 17), radius: 3.8, startAngle: .degrees(-48), endAngle: .degrees(228), clockwise: false)
+            return [
+                Part(path: body),
+                Part(path: Self.line([P(x: 12, y: 15.5), P(x: 12, y: 9)])),
+                Part(path: Self.line([P(x: 17, y: 7), P(x: 19, y: 7)])),
+                Part(path: Self.line([P(x: 17, y: 10.5), P(x: 19, y: 10.5)])),
             ]
         }
     }
